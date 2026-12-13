@@ -5,6 +5,8 @@ export interface ShowcaseContext {
   engine: Engine;
   /** A folder of the debug panel reserved for this showcase's own controls. */
   gui: GUI;
+  /** Replace the bottom-left hint text (e.g. to show gamepad vs keyboard prompts). */
+  setHint(text: string): void;
 }
 
 /**

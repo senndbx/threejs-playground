@@ -20,6 +20,7 @@ export class Debug {
     this.showcasePicker = this.gui.addFolder("Showcase");
     this.addPhysicsFolder();
     this.addLightingFolder();
+    this.addInputFolder();
 
     let visible = true;
     window.addEventListener("keydown", (e) => {
@@ -63,6 +64,25 @@ export class Debug {
     };
     f.add(info, "bodies").name("Rigid bodies").listen().disable();
     f.add(info, "entities").name("Entities").listen().disable();
+  }
+
+  private addInputFolder() {
+    const { input } = this.engine;
+    const f = this.gui.addFolder("Input").close();
+    f.add(input.settings, "mouseSensitivity", 0.0005, 0.01, 0.0001).name("Mouse sensitivity");
+    f.add(input.settings, "stickLookSpeed", 0.5, 8, 0.1).name("Stick look speed");
+    f.add(input.settings, "invertY").name("Invert Y");
+    f.add(input.settings, "deadzone", 0, 0.5, 0.01).name("Stick deadzone");
+    const info = {
+      get device() {
+        return input.lastDevice;
+      },
+      get gamepad() {
+        return input.gamepad ? input.gamepad.id.slice(0, 40) : "none (press a button)";
+      },
+    };
+    f.add(info, "device").name("Last device").listen().disable();
+    f.add(info, "gamepad").name("Gamepad").listen().disable();
   }
 
   private addLightingFolder() {

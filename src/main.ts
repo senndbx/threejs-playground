@@ -11,8 +11,12 @@ const hud = document.getElementById("hud")!;
 function load(id: string) {
   const showcase = showcases.find((s) => s.id === id) ?? showcases[0];
   engine.clear();
-  showcase.setup({ engine, gui: debug.createShowcaseFolder(showcase.title) });
   hud.textContent = showcase.hint;
+  showcase.setup({
+    engine,
+    gui: debug.createShowcaseFolder(showcase.title),
+    setHint: (text) => (hud.textContent = text),
+  });
   // Remember the choice in the URL so a reload (or Vite hot reload) comes back here.
   history.replaceState(null, "", `#${showcase.id}`);
 }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PhysicsWorld } from "./PhysicsWorld";
 import type { Entity } from "./Entity";
+import { Input } from "./Input";
 
 export type UpdateFn = (dt: number) => void;
 export type ClickFn = (event: PointerEvent, ndc: THREE.Vector2) => void;
@@ -16,7 +17,9 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
+  /** Orbit camera used by most showcases. Set `enabled = false` to drive the camera yourself. */
   readonly controls: OrbitControls;
+  readonly input: Input;
   readonly hemi: THREE.HemisphereLight;
   readonly sun: THREE.DirectionalLight;
   /** Showcase content lives under this group so it can be wiped in one go. */
@@ -57,6 +60,7 @@ export class Engine {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     container.appendChild(this.renderer.domElement);
+    this.input = new Input(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x1a1d23);
     this.scene.add(this.root);
@@ -166,7 +170,8 @@ export class Engine {
   private frame = (time: number) => {
     this.timer.update(time);
     // Clamp: after a tab switch or breakpoint we'd otherwise try to simulate seconds at once.
-    const dt = Math.min(this.timer.getDelta(), 0.1);
+    const dt = THREE.MathUtils.clamp(this.timer.getDelta(), 0, 0.1);
+    this.input.update(dt);
 
     if (!this.paused) this.accumulator += dt * this.timeScale;
     this.accumulator += this.pendingSteps * this.fixedDt;
@@ -187,7 +192,8 @@ export class Engine {
     for (const fn of this.updaters) fn(dt);
     this.updateColliderLines();
 
-    this.controls.update();
+    // update() also re-aims the camera at its target, so skip it when a showcase drives the camera.
+    if (this.controls.enabled) this.controls.update();
     this.renderer.render(this.scene, this.camera);
     for (const fn of this.afterRenderHooks) fn();
   };
