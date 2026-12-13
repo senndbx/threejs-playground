@@ -1,18 +1,19 @@
 import * as THREE from "three";
 import type { Entity } from "../engine/Entity";
 import { addBox, addGround } from "../engine/spawn";
+import { addShooter } from "./shooter";
 import type { Showcase } from "./types";
 
 export const boxWall: Showcase = {
   id: "box-wall",
   title: "Box Wall",
-  hint: "Click to shoot · Drag to orbit · Scroll to zoom · H hides panels",
+  hint: "Click to shoot a ball · Drag to orbit · Scroll to zoom · H hides panels",
 
   setup({ engine, gui }) {
     engine.lookAt([0, 4, 16], [0, 2, 0]);
     addGround(engine, 60);
 
-    const params = { columns: 10, rows: 10, speed: 35, projectileSize: 0.7, projectileMass: 4 };
+    const params = { columns: 10, rows: 10 };
     const brick: THREE.Vector3Tuple = [1, 0.5, 0.5];
     let bricks: Entity[] = [];
 
@@ -36,29 +37,10 @@ export const boxWall: Showcase = {
       }
     };
 
-    // Shoot from the camera through the clicked pixel.
-    const raycaster = new THREE.Raycaster();
-    engine.onClick((_event, ndc) => {
-      raycaster.setFromCamera(ndc, engine.camera);
-      const dir = raycaster.ray.direction;
-      const start = engine.camera.position.clone().addScaledVector(dir, 1.5);
-      const size = params.projectileSize;
-      addBox(engine, {
-        position: start.toArray(),
-        size,
-        color: 0xffffff,
-        velocity: dir.clone().multiplyScalar(params.speed).toArray(),
-        density: params.projectileMass / size ** 3, // density = mass / volume
-        ccd: true, // fast + small: would otherwise pass through bricks between steps
-      });
-    });
-
     gui.add(params, "columns", 2, 30, 1).name("Columns");
     gui.add(params, "rows", 1, 30, 1).name("Rows");
     gui.add({ build }, "build").name("Rebuild wall");
-    gui.add(params, "speed", 5, 120, 1).name("Shot speed");
-    gui.add(params, "projectileSize", 0.2, 2, 0.05).name("Shot size");
-    gui.add(params, "projectileMass", 0.5, 50, 0.5).name("Shot mass");
+    addShooter(engine, gui);
 
     build();
   },

@@ -24,9 +24,12 @@ pnpm install
 - `src/engine/Engine.ts` — renderer, camera, lights, fixed-step physics loop with interpolation; showcase-scoped `add`/`onUpdate`/`onFixedUpdate`/`onClick`/`clear`
 - `src/engine/PhysicsWorld.ts` — Rapier world wrapper (gravity, reset)
 - `src/engine/Entity.ts` — a mesh + optional rigid body, kept in sync
-- `src/engine/spawn.ts` — `addGround`, `addBox` helpers
+- `src/engine/spawn.ts` — `addBody` (box/sphere/capsule/cylinder/cone, single or compound), `addBox`, `addSphere`, `addGround`
+- `src/engine/joints.ts` — `connect(a, b, worldPoint, spec)`: ball-and-socket or hinge (with limits), anchors computed for you
 - `src/engine/Debug.ts` — lil-gui panel (top right) + stats-gl FPS/CPU/GPU graphs (top left); **H** toggles both
 - `src/showcases/` — one file per demo; register it in `index.ts`
+  - Box Drop, Box Wall, Shapes (primitives + compounds on a ramp), Joints (wrecking ball, hinged doors, motorized spinner, ragdolls)
+  - `shooter.ts` (click to fire balls) and `ragdoll.ts` are reusable helpers
 - `src-tauri/` — Rust shell: `tauri.conf.json` (window, `decorations: false` for tiling WMs), `src/lib.rs`, `icons/`
 - `src-tauri/app-icon.png` — placeholder; replace and run `pnpm tauri icon src-tauri/app-icon.png`
 

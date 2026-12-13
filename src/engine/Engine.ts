@@ -28,6 +28,8 @@ export class Engine {
   paused = false;
   /** Entities that fall below this height are removed automatically. */
   killY = -30;
+  /** Draw Rapier's collider shapes as lines on top of everything (what physics "sees"). */
+  showColliders = false;
 
   private entities = new Set<Entity>();
   private updaters = new Set<UpdateFn>();
@@ -39,6 +41,10 @@ export class Engine {
   private timer = new THREE.Timer();
   private accumulator = 0;
   private pendingSteps = 0;
+  private colliderLines = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }),
+  );
 
   constructor(
     container: HTMLElement,
@@ -66,6 +72,10 @@ export class Engine {
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, far: 60 });
     this.scene.add(this.hemi, this.sun);
+
+    this.colliderLines.frustumCulled = false; // its bounds change every frame
+    this.colliderLines.renderOrder = 999;
+    this.scene.add(this.colliderLines);
 
     window.addEventListener("resize", this.onResize);
     this.listenForClicks();
@@ -175,11 +185,25 @@ export class Engine {
       if (e.object.position.y < this.killY) this.remove(e);
     }
     for (const fn of this.updaters) fn(dt);
+    this.updateColliderLines();
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     for (const fn of this.afterRenderHooks) fn();
   };
+
+  /** Shows the pose at the last physics step (not interpolated), so it can lag a hair behind meshes. */
+  private updateColliderLines() {
+    this.colliderLines.visible = this.showColliders;
+    if (!this.showColliders) return;
+    const { vertices, colors } = this.physics.world.debugRender();
+    // Rebuild the geometry each frame; dispose() frees last frame's GPU buffers.
+    this.colliderLines.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4)); // RGBA per vertex
+    this.colliderLines.geometry = geometry;
+  }
 
   private onResize = () => {
     this.camera.aspect = window.innerWidth / window.innerHeight;

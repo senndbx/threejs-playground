@@ -51,6 +51,7 @@ export class Debug {
     f.add(engine, "timeScale", 0, 2, 0.05).name("Time scale");
     f.add(engine, "paused").name("Paused");
     f.add({ step: () => engine.step() }, "step").name("Step once");
+    f.add(engine, "showColliders").name("Collider wireframes").listen();
     // Getters + listen() = read-only live values.
     const info = {
       get bodies() {

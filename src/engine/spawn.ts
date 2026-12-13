@@ -9,61 +9,149 @@ export function randomColor() {
   return new THREE.Color().setHSL(Math.random(), 0.6, 0.55);
 }
 
-/** A flat static floor: a fixed body + one box collider, and a matching mesh. */
-export function addGround(engine: Engine, size = 40, color: THREE.ColorRepresentation = 0x3a3f4b) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(size, 0.2, size),
-    new THREE.MeshStandardMaterial({ color }),
-  );
-  mesh.receiveShadow = true;
+/**
+ * A primitive shape. Each one becomes both a Three.js geometry (what you see)
+ * and a Rapier collider (what collides). Sizes are full sizes, not half sizes.
+ * Capsules, cylinders and cones stand along the Y axis in both libraries.
+ */
+export type Shape =
+  | { kind: "box"; size: Vec3 }
+  | { kind: "sphere"; radius: number }
+  /** `length` is the straight middle part; total height = length + 2 * radius. */
+  | { kind: "capsule"; radius: number; length: number }
+  | { kind: "cylinder"; radius: number; height: number }
+  | { kind: "cone"; radius: number; height: number };
 
-  const body = engine.physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.1, 0));
-  engine.physics.world.createCollider(RAPIER.ColliderDesc.cuboid(size / 2, 0.1, size / 2), body);
-  return engine.add(new Entity(mesh, body));
+/** One piece of a (possibly compound) body, placed relative to the body's origin. */
+export interface Part {
+  shape: Shape;
+  offset?: Vec3;
+  rotation?: Vec3; // Euler radians
+  color?: THREE.ColorRepresentation;
 }
 
-export interface BoxOptions {
+export interface BodyOptions {
   position: Vec3;
-  /** Edge length, or [x, y, z] edge lengths. */
-  size?: number | Vec3;
-  rotation?: Vec3; // Euler angles in radians
+  rotation?: Vec3; // Euler radians
+  /** dynamic = moved by physics, fixed = never moves, kinematic = moved only by your code. */
+  type?: "dynamic" | "fixed" | "kinematic";
+  /** Default color for parts that don't set their own. */
   color?: THREE.ColorRepresentation;
   /** 0 = no bounce, 1 = perfectly bouncy. */
   restitution?: number;
   friction?: number;
+  /** Mass = density × volume, summed over all parts. */
   density?: number;
   velocity?: Vec3;
+  angularVelocity?: Vec3;
+  /** Slows movement/spin over time, like air resistance. */
+  linearDamping?: number;
+  angularDamping?: number;
   /** Continuous collision detection: stops fast objects tunnelling through thin ones. */
   ccd?: boolean;
 }
 
-/** A dynamic box: a Three.js mesh and a Rapier body with matching size. */
-export function addBox(engine: Engine, opts: BoxOptions) {
-  const [sx, sy, sz] = typeof opts.size === "number" || opts.size === undefined
-    ? [opts.size ?? 1, opts.size ?? 1, opts.size ?? 1]
-    : opts.size;
+const quat = (euler: Vec3 = [0, 0, 0]) => new THREE.Quaternion().setFromEuler(new THREE.Euler(...euler));
 
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(sx, sy, sz),
-    new THREE.MeshStandardMaterial({ color: opts.color ?? randomColor() }),
-  );
-  mesh.castShadow = mesh.receiveShadow = true;
+function geometryFor(shape: Shape): THREE.BufferGeometry {
+  switch (shape.kind) {
+    case "box":
+      return new THREE.BoxGeometry(...shape.size);
+    case "sphere":
+      return new THREE.SphereGeometry(shape.radius, 32, 16);
+    case "capsule":
+      return new THREE.CapsuleGeometry(shape.radius, shape.length, 8, 16);
+    case "cylinder":
+      return new THREE.CylinderGeometry(shape.radius, shape.radius, shape.height, 24);
+    case "cone":
+      return new THREE.ConeGeometry(shape.radius, shape.height, 24);
+  }
+}
 
-  const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(opts.rotation ?? [0, 0, 0])));
-  const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+/** Rapier takes HALF extents/heights; this converts from full sizes. */
+function colliderFor(shape: Shape): RAPIER.ColliderDesc {
+  switch (shape.kind) {
+    case "box":
+      return RAPIER.ColliderDesc.cuboid(shape.size[0] / 2, shape.size[1] / 2, shape.size[2] / 2);
+    case "sphere":
+      return RAPIER.ColliderDesc.ball(shape.radius);
+    case "capsule":
+      return RAPIER.ColliderDesc.capsule(shape.length / 2, shape.radius);
+    case "cylinder":
+      return RAPIER.ColliderDesc.cylinder(shape.height / 2, shape.radius);
+    case "cone":
+      return RAPIER.ColliderDesc.cone(shape.height / 2, shape.radius);
+  }
+}
+
+/**
+ * Spawn a rigid body made of one or more parts. A compound body (several parts) moves as one
+ * solid object: Rapier attaches several colliders to one body, Three.js puts several meshes in one group.
+ */
+export function addBody(engine: Engine, parts: Shape | Part[], opts: BodyOptions): Entity {
+  const partList: Part[] = Array.isArray(parts) ? parts : [{ shape: parts }];
+  const type = opts.type ?? "dynamic";
+
+  const bodyDesc =
+    type === "fixed" ? RAPIER.RigidBodyDesc.fixed()
+    : type === "kinematic" ? RAPIER.RigidBodyDesc.kinematicPositionBased()
+    : RAPIER.RigidBodyDesc.dynamic();
+  bodyDesc
     .setTranslation(...opts.position)
-    .setRotation(rotation)
-    .setCcdEnabled(opts.ccd ?? false);
+    .setRotation(quat(opts.rotation))
+    .setCcdEnabled(opts.ccd ?? false)
+    .setLinearDamping(opts.linearDamping ?? 0)
+    .setAngularDamping(opts.angularDamping ?? 0.05);
   if (opts.velocity) bodyDesc.setLinvel(...opts.velocity);
-
+  if (opts.angularVelocity) bodyDesc.setAngvel(new THREE.Vector3(...opts.angularVelocity));
   const body = engine.physics.world.createRigidBody(bodyDesc);
-  // Rapier box colliders take HALF extents.
-  engine.physics.world.createCollider(
-    RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2)
-      .setRestitution(opts.restitution ?? 0.2)
-      .setFriction(opts.friction ?? 0.6)
-      .setDensity(opts.density ?? 1),
-    body,
-  );
-  return engine.add(new Entity(mesh, body));
+
+  const group = new THREE.Group();
+  const bodyColor = opts.color ?? randomColor();
+  for (const part of partList) {
+    const mesh = new THREE.Mesh(
+      geometryFor(part.shape),
+      new THREE.MeshStandardMaterial({ color: part.color ?? bodyColor, roughness: 0.7 }),
+    );
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.position.set(...(part.offset ?? [0, 0, 0]));
+    mesh.quaternion.copy(quat(part.rotation));
+    group.add(mesh);
+
+    engine.physics.world.createCollider(
+      colliderFor(part.shape)
+        .setTranslation(...(part.offset ?? [0, 0, 0])) // relative to the body
+        .setRotation(quat(part.rotation))
+        .setRestitution(opts.restitution ?? 0.2)
+        .setFriction(opts.friction ?? 0.6)
+        .setDensity(opts.density ?? 1),
+      body,
+    );
+  }
+  return engine.add(new Entity(group, body));
+}
+
+// ---------- Convenience wrappers ----------
+
+type Simple = Omit<BodyOptions, "position"> & { position: Vec3 };
+
+export function addBox(engine: Engine, opts: Simple & { size?: number | Vec3 }) {
+  const s = opts.size ?? 1;
+  return addBody(engine, { kind: "box", size: typeof s === "number" ? [s, s, s] : s }, opts);
+}
+
+export function addSphere(engine: Engine, opts: Simple & { radius?: number }) {
+  return addBody(engine, { kind: "sphere", radius: opts.radius ?? 0.5 }, opts);
+}
+
+/** A flat static floor. */
+export function addGround(engine: Engine, size = 40, color: THREE.ColorRepresentation = 0x3a3f4b) {
+  const ground = addBody(engine, { kind: "box", size: [size, 0.2, size] }, {
+    position: [0, -0.1, 0],
+    type: "fixed",
+    color,
+    friction: 0.8,
+  });
+  ground.object.traverse((o) => (o.castShadow = false));
+  return ground;
 }
