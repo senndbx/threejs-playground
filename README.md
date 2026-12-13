@@ -20,10 +20,23 @@ pnpm install
 
 ## Layout
 
-- `src/main.ts` — scene, camera, lights, Rapier world, render/physics loop
-- `vite.config.ts` — dev server on port 1420 (Tauri expects it)
-- `src-tauri/` — Rust shell: `tauri.conf.json` (window size/title), `src/lib.rs` (Rust entry), `icons/`
+- `src/main.ts` — boot: Rapier init, engine, debug panel, showcase switching (`#id` in the URL remembers the active one)
+- `src/engine/Engine.ts` — renderer, camera, lights, fixed-step physics loop with interpolation; showcase-scoped `add`/`onUpdate`/`onFixedUpdate`/`onClick`/`clear`
+- `src/engine/PhysicsWorld.ts` — Rapier world wrapper (gravity, reset)
+- `src/engine/Entity.ts` — a mesh + optional rigid body, kept in sync
+- `src/engine/spawn.ts` — `addGround`, `addBox` helpers
+- `src/engine/Debug.ts` — lil-gui panel (top right) + stats-gl FPS/CPU/GPU graphs (top left); **H** toggles both
+- `src/showcases/` — one file per demo; register it in `index.ts`
+- `src-tauri/` — Rust shell: `tauri.conf.json` (window, `decorations: false` for tiling WMs), `src/lib.rs`, `icons/`
 - `src-tauri/app-icon.png` — placeholder; replace and run `pnpm tauri icon src-tauri/app-icon.png`
+
+In dev builds the engine is on `window.engine` for console tinkering.
+
+## Adding a showcase
+
+1. Create `src/showcases/myDemo.ts` exporting a `Showcase` (`id`, `title`, `hint`, `setup({ engine, gui })`).
+2. Add it to the array in `src/showcases/index.ts`.
+3. Anything registered through `engine` is torn down automatically when you switch away.
 
 ## Notes
 

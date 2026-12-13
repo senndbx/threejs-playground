@@ -1,0 +1,76 @@
+import GUI from "lil-gui";
+import Stats from "stats-gl";
+import type { Engine } from "./Engine";
+
+/**
+ * Developer overlay: lil-gui panel (top right) + stats-gl perf graphs (top left).
+ * Press H to hide/show both.
+ */
+export class Debug {
+  readonly gui = new GUI({ title: "Playground" });
+  readonly stats = new Stats({ trackGPU: true });
+  private showcaseFolder: GUI | null = null;
+  private showcasePicker: GUI;
+
+  constructor(private readonly engine: Engine) {
+    document.body.appendChild(this.stats.dom);
+    void this.stats.init(engine.renderer); // patches renderer.render() to time CPU + GPU
+    engine.onAfterRender(() => this.stats.update());
+
+    this.showcasePicker = this.gui.addFolder("Showcase");
+    this.addPhysicsFolder();
+    this.addLightingFolder();
+
+    let visible = true;
+    window.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() !== "h" || e.target instanceof HTMLInputElement) return;
+      visible = !visible;
+      this.gui.show(visible);
+      this.stats.dom.style.display = visible ? "" : "none";
+    });
+  }
+
+  /** Dropdown to switch showcases, plus a button to restart the current one. */
+  setShowcases(options: Record<string, string>, current: string, load: (id: string) => void) {
+    const state = { showcase: current, restart: () => load(state.showcase) };
+    this.showcasePicker.add(state, "showcase", options).name("Active").onChange(load);
+    this.showcasePicker.add(state, "restart").name("Restart");
+  }
+
+  /** A fresh folder for the active showcase's own controls (the previous one is destroyed). */
+  createShowcaseFolder(title: string) {
+    this.showcaseFolder?.destroy();
+    this.showcaseFolder = this.gui.addFolder(title);
+    return this.showcaseFolder;
+  }
+
+  private addPhysicsFolder() {
+    const { engine } = this;
+    const f = this.gui.addFolder("Physics");
+    f.add(engine.physics, "gravity", -30, 10, 0.1).name("Gravity Y");
+    f.add(engine, "timeScale", 0, 2, 0.05).name("Time scale");
+    f.add(engine, "paused").name("Paused");
+    f.add({ step: () => engine.step() }, "step").name("Step once");
+    // Getters + listen() = read-only live values.
+    const info = {
+      get bodies() {
+        return engine.physics.bodyCount;
+      },
+      get entities() {
+        return engine.entityCount;
+      },
+    };
+    f.add(info, "bodies").name("Rigid bodies").listen().disable();
+    f.add(info, "entities").name("Entities").listen().disable();
+  }
+
+  private addLightingFolder() {
+    const { engine } = this;
+    const f = this.gui.addFolder("Lighting").close();
+    f.add(engine.sun, "intensity", 0, 6, 0.1).name("Sun intensity");
+    f.addColor(engine.sun, "color").name("Sun color");
+    f.add(engine.sun, "castShadow").name("Shadows");
+    f.add(engine.hemi, "intensity", 0, 4, 0.1).name("Ambient intensity");
+    f.addColor(engine.scene, "background").name("Background");
+  }
+}

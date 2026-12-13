@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Three.js Playground", "width": 1280, "height": 800, "resizable": true }
+      { "title": "Three.js Playground", "width": 1280, "height": 800, "resizable": true, "decorations": false }
     ],
     "security": { "csp": null }
   },
