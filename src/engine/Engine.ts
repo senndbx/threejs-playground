@@ -42,6 +42,7 @@ export class Engine {
   private clickHandlers = new Set<ClickFn>();
   private cleanups: (() => void)[] = [];
   private scope = new AbortController();
+  private loads = new Set<Promise<unknown>>();
   private afterRenderHooks = new Set<() => void>();
 
   private timer = new THREE.Timer();
@@ -121,6 +122,23 @@ export class Engine {
 
   get entityCount() {
     return this.entities.size;
+  }
+
+  /** All live entities (read-only view). */
+  get allEntities(): ReadonlySet<Entity> {
+    return this.entities;
+  }
+
+  /** Register async work (e.g. a model download) so `whenIdle()` can wait for it. */
+  track<T>(promise: Promise<T>): Promise<T> {
+    this.loads.add(promise);
+    void promise.catch(() => {}).finally(() => this.loads.delete(promise));
+    return promise;
+  }
+
+  /** Resolves once every tracked load has finished (including ones started meanwhile). */
+  async whenIdle() {
+    while (this.loads.size) await Promise.allSettled([...this.loads]);
   }
 
   /** Runs once per rendered frame with the real frame time. Returns an unsubscribe function. */

@@ -59,6 +59,7 @@ export class Input {
   /** Which device the player touched most recently (for on-screen button prompts). */
   lastDevice: Device = "keyboard";
   gamepad: Gamepad | null = null;
+  private gamepadApiReady = false;
 
   settings = {
     mouseSensitivity: 0.0025, // radians per pixel
@@ -97,7 +98,6 @@ export class Input {
         this.mouseDelta.y += e.movementY;
       }
     });
-    window.addEventListener("gamepadconnected", (e) => console.info("Gamepad connected:", e.gamepad.id, e.gamepad.mapping));
   }
 
   get pointerLocked() {
@@ -133,8 +133,18 @@ export class Input {
 
   /** Called by the engine at the start of every frame. */
   update(dt: number) {
+    // WebKitGTK (the Linux webview) only starts reading controllers if the window has focus when
+    // the page *first* touches the Gamepad API (getGamepads() or a gamepad event listener), and it
+    // never retries. Launched from a file manager, our window gets focus ~1 s after the page starts,
+    // which would leave controllers dead for the whole session. So: hands off until we've had focus.
+    if (!this.gamepadApiReady && document.hasFocus()) {
+      this.gamepadApiReady = true;
+      window.addEventListener("gamepadconnected", (e) => console.info("Gamepad connected:", e.gamepad.id, e.gamepad.mapping));
+    }
     // The Gamepad API is polled: getGamepads() returns a fresh snapshot each call.
-    this.gamepad = navigator.getGamepads?.().find((p): p is Gamepad => !!p && p.connected) ?? null;
+    this.gamepad = this.gamepadApiReady
+      ? (navigator.getGamepads?.().find((p): p is Gamepad => !!p && p.connected) ?? null)
+      : null;
     const pad = this.gamepad;
     const button = (i: number) => pad?.buttons[i]?.pressed ?? false;
     const k = (...codes: string[]) => codes.some((c) => this.keys.has(c));

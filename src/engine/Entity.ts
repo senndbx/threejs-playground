@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { RAPIER } from "./PhysicsWorld";
+import type { SpawnSpec } from "./spawn";
 
 const tmpPos = new THREE.Vector3();
 const tmpRot = new THREE.Quaternion();
@@ -12,6 +13,8 @@ const tmpRot = new THREE.Quaternion();
  * that and the current pose (`alpha` = how far we are into the next step).
  */
 export class Entity {
+  /** How this entity was made, so a saved scene can make it again. Unset = not saveable. */
+  spec?: SpawnSpec;
   private prevPos = new THREE.Vector3();
   private prevRot = new THREE.Quaternion();
 

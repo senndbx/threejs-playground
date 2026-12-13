@@ -8,10 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "models": "node scripts/make-models.mjs"
+    "models": "node scripts/make-models.mjs",
+    "bundle": "tauri build --bundles appimage"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@tauri-apps/api": "^2.13.0",
     "lil-gui": "^0.21.0",
     "stats-gl": "^4.2.3",
     "three": "^0.187.0"

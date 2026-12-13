@@ -32,11 +32,18 @@ export class Debug {
     });
   }
 
-  /** Dropdown to switch showcases, plus a button to restart the current one. */
+  /**
+   * Dropdown to switch showcases, plus a button to restart the current one.
+   * Returns a function that updates the dropdown when something else switches showcase.
+   */
   setShowcases(options: Record<string, string>, current: string, load: (id: string) => void) {
     const state = { showcase: current, restart: () => load(state.showcase) };
-    this.showcasePicker.add(state, "showcase", options).name("Active").onChange(load);
+    const picker = this.showcasePicker.add(state, "showcase", options).name("Active").onChange(load);
     this.showcasePicker.add(state, "restart").name("Restart");
+    return (id: string) => {
+      state.showcase = id;
+      picker.updateDisplay();
+    };
   }
 
   /** A fresh folder for the active showcase's own controls (the previous one is destroyed). */

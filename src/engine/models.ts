@@ -44,9 +44,11 @@ export function loadModel(url: string): Promise<THREE.Group> {
  */
 export async function addModel(engine: Engine, url: string, opts: ModelOptions): Promise<Entity | null> {
   const signal = engine.signal;
-  const model = await loadModel(url);
+  const model = await engine.track(loadModel(url));
   if (signal.aborted) return null;
-  return addModelInstance(engine, model, opts);
+  const entity = addModelInstance(engine, model, opts);
+  if (!url.startsWith("blob:")) entity.spec = { type: "model", url, options: opts }; // blob: URLs die with the page
+  return entity;
 }
 
 /** Same as addModel, for a model you already have in memory. */

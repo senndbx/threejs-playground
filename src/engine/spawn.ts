@@ -30,6 +30,11 @@ export interface Part {
   color?: THREE.ColorRepresentation;
 }
 
+/** A recipe for an entity: everything needed to spawn it again (position/rotation get overridden). */
+export type SpawnSpec =
+  | { type: "body"; parts: Part[]; options: BodyOptions }
+  | { type: "model"; url: string; options: Omit<BodyOptions, "color"> & { scale?: number; collider?: string } };
+
 export interface BodyOptions {
   position: Vec3;
   rotation?: Vec3; // Euler radians
@@ -93,7 +98,7 @@ export function addBody(engine: Engine, parts: Shape | Part[], opts: BodyOptions
   const body = createBody(engine, opts);
 
   const group = new THREE.Group();
-  const bodyColor = opts.color ?? randomColor();
+  const bodyColor = new THREE.Color(opts.color ?? randomColor());
   for (const part of partList) {
     const mesh = new THREE.Mesh(
       geometryFor(part.shape),
@@ -111,7 +116,10 @@ export function addBody(engine: Engine, parts: Shape | Part[], opts: BodyOptions
       body,
     );
   }
-  return engine.add(new Entity(group, body));
+  const entity = new Entity(group, body);
+  // Record the resolved random color too, so a loaded scene looks the same.
+  entity.spec = { type: "body", parts: partList, options: { ...opts, color: bodyColor.getHex() } };
+  return engine.add(entity);
 }
 
 /** A rigid body (no colliders yet) from the shared options. */

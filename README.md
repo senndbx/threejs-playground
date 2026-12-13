@@ -16,7 +16,9 @@ pnpm install
 |---|---|
 | `pnpm dev` | Browser only, http://localhost:1420 (fast iteration, no Rust needed) |
 | `pnpm tauri dev` | Desktop window (first run compiles Rust, takes a few minutes) |
-| `pnpm tauri build` | Release binary + packages in `src-tauri/target/release/bundle` |
+| `pnpm bundle` | Release build → standalone AppImage in `src-tauri/target/release/bundle/appimage/` |
+| `pnpm tauri build` | Release build in every package format (AppImage, .deb, .rpm) |
+| `pnpm models` | Regenerate the sample models in `public/models/` |
 
 ## Layout
 
@@ -28,6 +30,7 @@ pnpm install
 - `src/engine/Input.ts` — keyboard + mouse + gamepad merged into actions (`move`, `look`, `jump`, `sprint`, `fire`, `toggleView`), deadzones, rumble, pointer lock, last-used device
 - `src/engine/Visuals.ts` — sky/studio environment lighting (generated, no HDR files), tone mapping, exposure, post-processing (bloom, GTAO ambient occlusion, MSAA)
 - `src/engine/models.ts` — `addModel(engine, url, opts)`: load a .glb and build colliders from its meshes (`box` / `convexHull` / `trimesh`)
+- `src/engine/sceneFile.ts` — scene save format: showcase id, sun/gravity, and every saveable object's recipe (`entity.spec`) + exact physics state
 - `src/engine/joints.ts` — `connect(a, b, worldPoint, spec)`: ball-and-socket or hinge (with limits), anchors computed for you
 - `src/engine/Debug.ts` — lil-gui panel (top right) + stats-gl FPS/CPU/GPU graphs (top left); **H** toggles both
 - `src/showcases/` — one file per demo; register it in `index.ts`
@@ -35,6 +38,7 @@ pnpm install
   - Visuals & Models (day/sunset/night, bloom, PBR material grid, .glb scenery, halfpipe collider comparison, load your own .glb)
   - Gamepad Tester (live sticks/triggers/buttons, rumble test, roll a ball) and Player (third/first-person character on an obstacle course)
   - `shooter.ts` (click to fire balls) and `ragdoll.ts` are reusable helpers
+- `src/sceneStore.ts`, `src/scenesPanel.ts` — Scenes panel; files via Rust in the app, localStorage in a browser
 - `src-tauri/` — Rust shell: `tauri.conf.json` (window, `decorations: false` for tiling WMs), `src/lib.rs`, `icons/`
 - `src-tauri/app-icon.png` — placeholder; replace and run `pnpm tauri icon src-tauri/app-icon.png`
 
@@ -45,6 +49,21 @@ In dev builds the engine is on `window.engine` for console tinkering.
 1. Create `src/showcases/myDemo.ts` exporting a `Showcase` (`id`, `title`, `hint`, `setup({ engine, gui })`).
 2. Add it to the array in `src/showcases/index.ts`.
 3. Anything registered through `engine` is torn down automatically when you switch away.
+
+## Release build sizes (Linux)
+
+- `src-tauri/target/release/threejs-playground` (~13 MB): the app itself, with the web frontend embedded. Uses the system's WebKitGTK, so it runs on this machine as-is.
+- The AppImage (~110 MB): the same app **plus its own copy of WebKitGTK/GStreamer**, so it runs on Linux systems that don't have them. "Tauri apps are tiny" holds on Windows/macOS, where the OS ships the webview; on Linux a self-contained bundle has to carry it.
+- About 5 MB of the frontend is Rapier's WebAssembly, inlined by the `-compat` package.
+
+## Saving scenes (Rust ↔ TypeScript)
+
+The **Scenes** panel folder saves the current physics state and loads it back, in any showcase.
+
+- In the desktop app, `invoke("save_scene", { name, json })` calls the Rust function `save_scene` in `src-tauri/src/lib.rs`, which writes `~/.local/share/dev.playground.threejs/scenes/<name>.json`. In a plain browser the same panel uses localStorage.
+- Every Rust command is listed in `generate_handler!` **and** allowed in `src-tauri/capabilities/default.json` (`allow-save-scene`, ...). `build.rs` opts into that permission check; a command missing from the capability is rejected at runtime.
+- Rust validates names (letters, digits, `-`, `_`), so the frontend can't make it write outside the scenes folder.
+- Objects held by joints (chains, ragdolls, doors) aren't saved; they come back as the showcase builds them.
 
 ## Models
 
@@ -69,3 +88,7 @@ In dev builds the engine is on `window.engine` for console tinkering.
 - Physics steps at a fixed 60 Hz; meshes copy position/rotation from their rigid body each frame.
 - Linux Tauri renders through WebKitGTK. If you see black screens or stutter, try
   `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev`.
+- WebKitGTK only starts reading controllers if the window has focus when the page *first*
+  touches the Gamepad API, and never retries. Launched from a file manager, the window gets focus
+  about a second after the page starts, so `Input` waits for `document.hasFocus()` before calling
+  `navigator.getGamepads()`. Anything new that uses the Gamepad API should go through `engine.input`.
