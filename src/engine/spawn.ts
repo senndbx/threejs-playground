@@ -90,21 +90,7 @@ function colliderFor(shape: Shape): RAPIER.ColliderDesc {
  */
 export function addBody(engine: Engine, parts: Shape | Part[], opts: BodyOptions): Entity {
   const partList: Part[] = Array.isArray(parts) ? parts : [{ shape: parts }];
-  const type = opts.type ?? "dynamic";
-
-  const bodyDesc =
-    type === "fixed" ? RAPIER.RigidBodyDesc.fixed()
-    : type === "kinematic" ? RAPIER.RigidBodyDesc.kinematicPositionBased()
-    : RAPIER.RigidBodyDesc.dynamic();
-  bodyDesc
-    .setTranslation(...opts.position)
-    .setRotation(quat(opts.rotation))
-    .setCcdEnabled(opts.ccd ?? false)
-    .setLinearDamping(opts.linearDamping ?? 0)
-    .setAngularDamping(opts.angularDamping ?? 0.05);
-  if (opts.velocity) bodyDesc.setLinvel(...opts.velocity);
-  if (opts.angularVelocity) bodyDesc.setAngvel(new THREE.Vector3(...opts.angularVelocity));
-  const body = engine.physics.world.createRigidBody(bodyDesc);
+  const body = createBody(engine, opts);
 
   const group = new THREE.Group();
   const bodyColor = opts.color ?? randomColor();
@@ -119,16 +105,39 @@ export function addBody(engine: Engine, parts: Shape | Part[], opts: BodyOptions
     group.add(mesh);
 
     engine.physics.world.createCollider(
-      colliderFor(part.shape)
+      withSurface(colliderFor(part.shape), opts)
         .setTranslation(...(part.offset ?? [0, 0, 0])) // relative to the body
-        .setRotation(quat(part.rotation))
-        .setRestitution(opts.restitution ?? 0.2)
-        .setFriction(opts.friction ?? 0.6)
-        .setDensity(opts.density ?? 1),
+        .setRotation(quat(part.rotation)),
       body,
     );
   }
   return engine.add(new Entity(group, body));
+}
+
+/** A rigid body (no colliders yet) from the shared options. */
+export function createBody(engine: Engine, opts: BodyOptions): RAPIER.RigidBody {
+  const type = opts.type ?? "dynamic";
+  const bodyDesc =
+    type === "fixed" ? RAPIER.RigidBodyDesc.fixed()
+    : type === "kinematic" ? RAPIER.RigidBodyDesc.kinematicPositionBased()
+    : RAPIER.RigidBodyDesc.dynamic();
+  bodyDesc
+    .setTranslation(...opts.position)
+    .setRotation(quat(opts.rotation))
+    .setCcdEnabled(opts.ccd ?? false)
+    .setLinearDamping(opts.linearDamping ?? 0)
+    .setAngularDamping(opts.angularDamping ?? 0.05);
+  if (opts.velocity) bodyDesc.setLinvel(...opts.velocity);
+  if (opts.angularVelocity) bodyDesc.setAngvel(new THREE.Vector3(...opts.angularVelocity));
+  return engine.physics.world.createRigidBody(bodyDesc);
+}
+
+/** Apply the surface/mass options (bounce, friction, density) to a collider description. */
+export function withSurface(desc: RAPIER.ColliderDesc, opts: Pick<BodyOptions, "restitution" | "friction" | "density">) {
+  return desc
+    .setRestitution(opts.restitution ?? 0.2)
+    .setFriction(opts.friction ?? 0.6)
+    .setDensity(opts.density ?? 1);
 }
 
 // ---------- Convenience wrappers ----------

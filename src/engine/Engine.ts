@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PhysicsWorld } from "./PhysicsWorld";
 import type { Entity } from "./Entity";
 import { Input } from "./Input";
+import { Visuals } from "./Visuals";
 
 export type UpdateFn = (dt: number) => void;
 export type ClickFn = (event: PointerEvent, ndc: THREE.Vector2) => void;
@@ -20,6 +21,7 @@ export class Engine {
   /** Orbit camera used by most showcases. Set `enabled = false` to drive the camera yourself. */
   readonly controls: OrbitControls;
   readonly input: Input;
+  readonly visuals: Visuals;
   readonly hemi: THREE.HemisphereLight;
   readonly sun: THREE.DirectionalLight;
   /** Showcase content lives under this group so it can be wiped in one go. */
@@ -39,6 +41,7 @@ export class Engine {
   private fixedUpdaters = new Set<UpdateFn>();
   private clickHandlers = new Set<ClickFn>();
   private cleanups: (() => void)[] = [];
+  private scope = new AbortController();
   private afterRenderHooks = new Set<() => void>();
 
   private timer = new THREE.Timer();
@@ -62,7 +65,6 @@ export class Engine {
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x1a1d23);
     this.scene.add(this.root);
 
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
@@ -76,6 +78,7 @@ export class Engine {
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, far: 60 });
     this.scene.add(this.hemi, this.sun);
+    this.visuals = new Visuals(this.renderer, this.scene, this.camera, this.sun, this.hemi);
 
     this.colliderLines.frustumCulled = false; // its bounds change every frame
     this.colliderLines.renderOrder = 999;
@@ -143,8 +146,18 @@ export class Engine {
     this.cleanups.push(fn);
   }
 
+  /**
+   * Aborted when the current showcase is torn down. Async work (like loading a model) checks it
+   * after each await, so a slow download can't add objects to the *next* showcase.
+   */
+  get signal() {
+    return this.scope.signal;
+  }
+
   /** Remove everything showcase-scoped and start with an empty physics world. */
   clear() {
+    this.scope.abort();
+    this.scope = new AbortController();
     for (const fn of this.cleanups.splice(0)) fn();
     this.updaters.clear();
     this.fixedUpdaters.clear();
@@ -194,7 +207,7 @@ export class Engine {
 
     // update() also re-aims the camera at its target, so skip it when a showcase drives the camera.
     if (this.controls.enabled) this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.visuals.render();
     for (const fn of this.afterRenderHooks) fn();
   };
 
@@ -215,6 +228,7 @@ export class Engine {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.visuals.setSize(window.innerWidth, window.innerHeight);
   };
 
   private listenForClicks() {

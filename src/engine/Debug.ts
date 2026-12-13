@@ -1,6 +1,7 @@
 import GUI from "lil-gui";
 import Stats from "stats-gl";
 import type { Engine } from "./Engine";
+import { TONE_MAPPINGS } from "./Visuals";
 
 /**
  * Developer overlay: lil-gui panel (top right) + stats-gl perf graphs (top left).
@@ -86,12 +87,28 @@ export class Debug {
   }
 
   private addLightingFolder() {
-    const { engine } = this;
-    const f = this.gui.addFolder("Lighting").close();
-    f.add(engine.sun, "intensity", 0, 6, 0.1).name("Sun intensity");
-    f.addColor(engine.sun, "color").name("Sun color");
-    f.add(engine.sun, "castShadow").name("Shadows");
-    f.add(engine.hemi, "intensity", 0, 4, 0.1).name("Ambient intensity");
-    f.addColor(engine.scene, "background").name("Background");
+    const { visuals, sun } = this.engine;
+    const s = visuals.settings;
+    const env = () => visuals.applyEnvironment(); // rebuilds the environment map: only on change
+    const cheap = () => visuals.applyRenderSettings();
+
+    const f = this.gui.addFolder("Lighting & Sky").close();
+    f.add(s, "sunElevation", -10, 90, 0.5).name("Sun elevation°").onFinishChange(env).listen();
+    f.add(s, "sunAzimuth", 0, 360, 1).name("Sun azimuth°").onFinishChange(env);
+    f.add(s, "environment", ["sky", "room", "none"]).name("Environment").onChange(env);
+    f.add(s, "environmentIntensity", 0, 3, 0.05).name("Env intensity").onChange(cheap);
+    f.add(s, "skyBackground").name("Sky as background").onChange(env);
+    f.addColor(visuals, "backgroundColor").name("Background color");
+    f.add(sun, "castShadow").name("Shadows");
+
+    const p = this.gui.addFolder("Post-processing").close();
+    p.add(s, "postProcessing").name("Enabled");
+    p.add(s, "toneMapping", Object.keys(TONE_MAPPINGS)).name("Tone mapping").onChange(cheap);
+    p.add(s, "exposure", 0, 3, 0.05).name("Exposure").onChange(cheap);
+    p.add(s, "bloom").name("Bloom").onChange(cheap);
+    p.add(s, "bloomStrength", 0, 3, 0.05).name("Bloom strength").onChange(cheap);
+    p.add(s, "bloomRadius", 0, 1, 0.05).name("Bloom radius").onChange(cheap);
+    p.add(s, "bloomThreshold", 0, 4, 0.05).name("Bloom threshold").onChange(cheap);
+    p.add(s, "ambientOcclusion").name("Ambient occlusion (GTAO)").onChange(cheap);
   }
 }
